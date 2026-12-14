@@ -154,6 +154,12 @@ printf "Answering request with good status for client (ocsp-client-good.der)...\
 openssl ocsp -index index -CA certs/ca-cert.pem -rsigner certs/ocsp.cert.pem -rkey private/ocsp.key.pem -no_nonce -ndays 365 -reqin client-request.der -respout ../ocsp-client-good.der
 printf "Done.\r\n"
 
+printf "Answering request with good status for client signed by an unknown responder (ocsp-client-forged.der)...\r\n"
+openssl genrsa -out private/rogue.key.pem 2048
+openssl req -x509 -new -nodes -key private/rogue.key.pem -days 365 -subj "/CN=Rogue OCSP Responder" -out certs/rogue.cert.pem
+openssl ocsp -index index -CA certs/ca-cert.pem -rsigner certs/rogue.cert.pem -rkey private/rogue.key.pem -resp_no_certs -no_nonce -ndays 365 -reqin client-request.der -respout ../ocsp-client-forged.der
+printf "Done.\r\n"
+
 printf "Revoking the client certificate in the CA database...\r\n"
 openssl ca -config openssl.cnf -revoke certs/client.cert.pem -crl_reason keyCompromise
 printf "Done.\r\n"

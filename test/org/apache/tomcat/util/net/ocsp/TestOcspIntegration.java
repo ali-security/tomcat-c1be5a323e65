@@ -74,6 +74,8 @@ import org.apache.tomcat.util.net.Constants;
 import org.apache.tomcat.util.net.SSLHostConfig;
 import org.apache.tomcat.util.net.SSLHostConfigCertificate;
 import org.apache.tomcat.util.net.TesterSupport;
+import org.apache.tomcat.util.net.openssl.OpenSSLConf;
+import org.apache.tomcat.util.net.openssl.OpenSSLConfCmd;
 import org.apache.tomcat.util.net.openssl.OpenSSLStatus;
 
 import com.sun.net.httpserver.Headers;
@@ -95,6 +97,7 @@ public class TestOcspIntegration extends TomcatBaseTest {
     private static final String CLIENT_KEYSTORE_PASS = "client-password";
     private static final String OCSP_CLIENT_CERT_GOOD_RESPONSE = "ocsp-client-good.der";
     private static final String OCSP_CLIENT_CERT_REVOKED_RESPONSE = "ocsp-client-revoked.der";
+    private static final String OCSP_CLIENT_CERT_FORGED_RESPONSE = "ocsp-client-forged.der";
 
     @Parameterized.Parameters(name = "{0}")
     public static Collection<Object[]> parameters() {
@@ -166,6 +169,15 @@ public class TestOcspIntegration extends TomcatBaseTest {
         Assume.assumeFalse("BoringSSL does not support OCSP in a compatible way",
                 TesterSupport.isOpenSSLVariant(sslImplementationName, OpenSSLStatus.Name.BORINGSSL));
         testOCSPWithClientResponder(OCSP_CLIENT_CERT_REVOKED_RESPONSE,
+                () -> testOCSP(OCSP_SERVER_CERT_GOOD_RESPONSE, true, false));
+    }
+
+    @Test(expected = SSLHandshakeException.class)
+    public void testOcspForged_ServerVerifiesClientCertificateOnly() throws Exception {
+        Assume.assumeFalse("BoringSSL does not support OCSP in a compatible way",
+                TesterSupport.isOpenSSLVariant(sslImplementationName, OpenSSLStatus.Name.BORINGSSL));
+        // A "good" response with a signature that cannot be verified must not be accepted
+        testOCSPWithClientResponder(OCSP_CLIENT_CERT_FORGED_RESPONSE,
                 () -> testOCSP(OCSP_SERVER_CERT_GOOD_RESPONSE, true, false));
     }
 
@@ -292,6 +304,14 @@ public class TestOcspIntegration extends TomcatBaseTest {
             sslHostConfig.setCertificateVerification("optionalNoCA");
         }
         sslHostConfig.setCaCertificateFile(certificateChainFile.getAbsolutePath());
+        // Need to use OpenSSLConf settings
+        OpenSSLConf conf = new OpenSSLConf();
+        sslHostConfig.setOpenSslConf(conf);
+        // Verification
+        OpenSSLConfCmd cmd = new OpenSSLConfCmd();
+        cmd.setName("OCSP_VERIFY_FLAGS");
+        cmd.setValue("16");
+        conf.addCmd(cmd);
         connector.addSslHostConfig(sslHostConfig);
     }
 
